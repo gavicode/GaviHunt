@@ -6,7 +6,7 @@
 
 **Português** | [English](README.md)
 
-[![CI](https://github.com/gavicoding/win-event-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicoding/win-event-triage/actions/workflows/ci.yml)
+[![CI](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml)
 ![PowerShell 5.1 | 7+](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?logo=powershell&logoColor=white)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-dc2626)
@@ -14,7 +14,7 @@
 
 **Arraste os logs `.evtx` do Windows para uma página e tenha a primeira triagem do incidente em segundos, sem instalar nada e sem os logs saírem do seu computador.** As mesmas 23 verificações mapeadas ao MITRE ATT&CK também rodam como linha de comando em Python, sem dependências (Windows, Linux e macOS), e como módulo PowerShell.
 
-🌐 **[Abrir a bancada no navegador (nada é enviado)](https://gavicoding.github.io/win-event-triage/)**
+🌐 **[Abrir a bancada no navegador (nada é enviado)](https://gavicode.github.io/win-event-triage/)**
 
 ![Bancada do win-event-triage no navegador](docs/screenshot.png)
 
@@ -33,12 +33,12 @@ Tudo é **somente leitura**. Nomes de máquinas e contas podem virar hashes SHA-
 
 ### No navegador
 
-Abra a [bancada](https://gavicoding.github.io/win-event-triage/) e arraste um ou mais arquivos `.evtx`, `.xml` do Visualizador de Eventos ou JSON para a página. A leitura acontece na própria aba (cerca de 1 segundo para um log de 20 MB). O botão **Abrir .evtx de exemplo** mostra um cenário de ransomware.
+Abra a [bancada](https://gavicode.github.io/win-event-triage/) e arraste um ou mais arquivos `.evtx`, `.xml` do Visualizador de Eventos ou JSON para a página. A leitura acontece na própria aba (cerca de 1 segundo para um log de 20 MB). O botão **Abrir .evtx de exemplo** mostra um cenário de ransomware.
 
 ### Linha de comando em Python (Windows, Linux e macOS)
 
 ```bash
-pipx install git+https://github.com/gavicoding/win-event-triage
+pipx install git+https://github.com/gavicode/win-event-triage
 
 win-event-triage triage Security.evtx System.evtx --lang pt
 win-event-triage triage C:\Logs\ --format html --output relatorio.html --lang pt   # uma pasta inteira
@@ -100,4 +100,4 @@ node tests/test_web_engine.mjs
 pwsh -c "Invoke-Pester tests/powershell"
 ```
 
-Licença MIT. Feito por [Gabriel Souza (@gavicoding)](https://gavicoding.github.io/).
+Licença MIT. Feito por [Gabriel Souza (@gavicode)](https://gavicode.github.io/).

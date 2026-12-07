@@ -6,7 +6,7 @@
 
 [Português](README.pt-BR.md) | **English**
 
-[![CI](https://github.com/gavicoding/win-event-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicoding/win-event-triage/actions/workflows/ci.yml)
+[![CI](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml)
 ![PowerShell 5.1 | 7+](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?logo=powershell&logoColor=white)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-dc2626)
@@ -14,7 +14,7 @@
 
 **Drop Windows `.evtx` logs on a web page and get a first incident triage in seconds, without installing anything and without the logs ever leaving your computer.** The same 23 MITRE ATT&CK checks also run as a zero-dependency Python CLI (Windows, Linux, macOS) and as a PowerShell module.
 
-🌐 **[Open the browser workbench (nothing is uploaded)](https://gavicoding.github.io/win-event-triage/)**
+🌐 **[Open the browser workbench (nothing is uploaded)](https://gavicode.github.io/win-event-triage/)**
 
 ![win-event-triage browser workbench](docs/screenshot.png)
 
@@ -33,12 +33,12 @@ Everything is **read-only**. Hostnames and accounts can be replaced by SHA-256 h
 
 ### In the browser
 
-Open the [workbench](https://gavicoding.github.io/win-event-triage/), then drag one or more `.evtx`, Event Viewer `.xml` or JSON files onto the page. Reading happens in the tab (about 1 second for a 20 MB log). Use **Open sample .evtx** to see a ransomware scenario.
+Open the [workbench](https://gavicode.github.io/win-event-triage/), then drag one or more `.evtx`, Event Viewer `.xml` or JSON files onto the page. Reading happens in the tab (about 1 second for a 20 MB log). Use **Open sample .evtx** to see a ransomware scenario.
 
 ### Python CLI (Windows, Linux, macOS)
 
 ```bash
-pipx install git+https://github.com/gavicoding/win-event-triage
+pipx install git+https://github.com/gavicode/win-event-triage
 
 win-event-triage triage Security.evtx System.evtx
 win-event-triage triage C:\Logs\ --format html --output report.html     # a whole folder
@@ -100,4 +100,4 @@ node tests/test_web_engine.mjs
 pwsh -c "Invoke-Pester tests/powershell"
 ```
 
-MIT License. Built by [Gabriel Souza (@gavicoding)](https://gavicoding.github.io/).
+MIT License. Built by [Gabriel Souza (@gavicode)](https://gavicode.github.io/).
