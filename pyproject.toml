@@ -41,9 +41,9 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://gavicode.github.io/win-event-triage/"
-Repository = "https://github.com/gavicode/win-event-triage"
-Issues = "https://github.com/gavicode/win-event-triage/issues"
+Homepage = "https://gavicode.github.io/GaviHunt/"
+Repository = "https://github.com/gavicode/GaviHunt"
+Issues = "https://github.com/gavicode/GaviHunt/issues"
 
 [project.scripts]
 win-event-triage = "win_event_triage.cli:main"

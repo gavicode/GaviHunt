@@ -1,22 +1,41 @@
-<p align="center">
-  <img src="assets/cover.png" alt="win-event-triage · Verde Terminal cover" width="100%" />
-</p>
+<p align="center"><img src="assets/gavi/cover-pt.png" alt="GaviHunt" width="100%"></p>
 
-# win-event-triage
+<h1 align="center">GaviHunt</h1>
+<p align="center"><b>Lê os logs do Windows e aponta sinais de ataque, sem alterar nada.</b></p>
 
-**Português** | [English](README.md)
+<div align="center">
 
-[![CI](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml)
+[![CI](https://github.com/gavicode/GaviHunt/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/GaviHunt/actions/workflows/ci.yml)
 ![PowerShell 5.1 | 7+](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?logo=powershell&logoColor=white)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-dc2626)
 ![Licença: MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-green)
+![Bancada do win-event-triage no navegador](docs/screenshot.png)
+
+</div>
+
+<p align="center"><a href="README.md">English</a> · <b>Português</b></p>
+
+<p align="center"><a href="https://gavicode.github.io/GaviHunt/"><b>👉 Use agora no navegador, grátis</b></a></p>
+
+## ▶ Veja funcionando
+
+<a href="https://gavicode.github.io/GaviHunt/"><img src="docs/screenshot.png" alt="Tela da versão para navegador" width="100%"></a>
+
+<sub>Tela da versão para navegador</sub>
+
+## Em 30 segundos
+
+| | |
+|---|---|
+| **A dor** | Logs do Windows são enormes; achar o sinal de ataque leva horas. |
+| **O que faz** | Triagem só leitura, mapeada na matriz MITRE ATT&CK. |
+| **O resultado** | O que importa aparece primeiro, com a técnica de ataque nomeada. |
+| **Para quem é** | Times de segurança e TI investigando um incidente. |
 
 **Arraste os logs `.evtx` do Windows para uma página e tenha a primeira triagem do incidente em segundos, sem instalar nada e sem os logs saírem do seu computador.** As mesmas 23 verificações mapeadas ao MITRE ATT&CK também rodam como linha de comando em Python, sem dependências (Windows, Linux e macOS), e como módulo PowerShell.
 
-🌐 **[Abrir a bancada no navegador (nada é enviado)](https://gavicode.github.io/win-event-triage/)**
-
-![Bancada do win-event-triage no navegador](docs/screenshot.png)
+🌐 **[Abrir a bancada no navegador (nada é enviado)](https://gavicode.github.io/GaviHunt/)**
 
 ## Para que serve
 
@@ -33,12 +52,12 @@ Tudo é **somente leitura**. Nomes de máquinas e contas podem virar hashes SHA-
 
 ### No navegador
 
-Abra a [bancada](https://gavicode.github.io/win-event-triage/) e arraste um ou mais arquivos `.evtx`, `.xml` do Visualizador de Eventos ou JSON para a página. A leitura acontece na própria aba (cerca de 1 segundo para um log de 20 MB). O botão **Abrir .evtx de exemplo** mostra um cenário de ransomware.
+Abra a [bancada](https://gavicode.github.io/GaviHunt/) e arraste um ou mais arquivos `.evtx`, `.xml` do Visualizador de Eventos ou JSON para a página. A leitura acontece na própria aba (cerca de 1 segundo para um log de 20 MB). O botão **Abrir .evtx de exemplo** mostra um cenário de ransomware.
 
 ### Linha de comando em Python (Windows, Linux e macOS)
 
 ```bash
-pipx install git+https://github.com/gavicode/win-event-triage
+pipx install git+https://github.com/gavicode/GaviHunt
 
 win-event-triage triage Security.evtx System.evtx --lang pt
 win-event-triage triage C:\Logs\ --format html --output relatorio.html --lang pt   # uma pasta inteira

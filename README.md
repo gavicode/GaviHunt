@@ -1,22 +1,41 @@
-<p align="center">
-  <img src="assets/cover.png" alt="win-event-triage · Verde Terminal cover" width="100%" />
-</p>
+<p align="center"><img src="assets/gavi/cover-en.png" alt="GaviHunt" width="100%"></p>
 
-# win-event-triage
+<h1 align="center">GaviHunt</h1>
+<p align="center"><b>Reads Windows logs and flags signs of attack, without changing anything.</b></p>
 
-[Português](README.pt-BR.md) | **English**
+<div align="center">
 
-[![CI](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/win-event-triage/actions/workflows/ci.yml)
+[![CI](https://github.com/gavicode/GaviHunt/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/GaviHunt/actions/workflows/ci.yml)
 ![PowerShell 5.1 | 7+](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?logo=powershell&logoColor=white)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-dc2626)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
+![win-event-triage browser workbench](docs/screenshot.png)
+
+</div>
+
+<p align="center"><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+<p align="center"><a href="https://gavicode.github.io/GaviHunt/"><b>👉 Try it in your browser, free</b></a></p>
+
+## ▶ See it working
+
+<a href="https://gavicode.github.io/GaviHunt/"><img src="docs/screenshot.png" alt="Screenshot of the browser version" width="100%"></a>
+
+<sub>Screenshot of the browser version</sub>
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **The problem** | Windows logs are huge; finding the attack signal takes hours. |
+| **What it does** | Read-only triage, mapped to the MITRE ATT&CK matrix. |
+| **The result** | What matters comes first, with the attack technique named. |
+| **Who it's for** | Security and IT teams investigating an incident. |
 
 **Drop Windows `.evtx` logs on a web page and get a first incident triage in seconds, without installing anything and without the logs ever leaving your computer.** The same 23 MITRE ATT&CK checks also run as a zero-dependency Python CLI (Windows, Linux, macOS) and as a PowerShell module.
 
-🌐 **[Open the browser workbench (nothing is uploaded)](https://gavicode.github.io/win-event-triage/)**
-
-![win-event-triage browser workbench](docs/screenshot.png)
+🌐 **[Open the browser workbench (nothing is uploaded)](https://gavicode.github.io/GaviHunt/)**
 
 ## Why
 
@@ -33,12 +52,12 @@ Everything is **read-only**. Hostnames and accounts can be replaced by SHA-256 h
 
 ### In the browser
 
-Open the [workbench](https://gavicode.github.io/win-event-triage/), then drag one or more `.evtx`, Event Viewer `.xml` or JSON files onto the page. Reading happens in the tab (about 1 second for a 20 MB log). Use **Open sample .evtx** to see a ransomware scenario.
+Open the [workbench](https://gavicode.github.io/GaviHunt/), then drag one or more `.evtx`, Event Viewer `.xml` or JSON files onto the page. Reading happens in the tab (about 1 second for a 20 MB log). Use **Open sample .evtx** to see a ransomware scenario.
 
 ### Python CLI (Windows, Linux, macOS)
 
 ```bash
-pipx install git+https://github.com/gavicode/win-event-triage
+pipx install git+https://github.com/gavicode/GaviHunt
 
 win-event-triage triage Security.evtx System.evtx
 win-event-triage triage C:\Logs\ --format html --output report.html     # a whole folder
