@@ -162,22 +162,92 @@ function Test-WETPrivateIp {
     return $false
 }
 
+# Fields that carry an account or a machine. Domains, IP addresses, paths and commands stay readable.
+$script:AccountFields = @('TargetUserName', 'SubjectUserName', 'SamAccountName', 'UserPrincipalName', 'DisplayName', 'User', 'AccountName', 'MemberName', 'Detection User', 'SourceUser', 'TargetUser', 'ParentUser')
+$script:HostFields = @('WorkstationName', 'Workstation', 'TargetServerName', 'ClientName', 'SourceHostname', 'DestinationHostname')
+# Names that exist on every Windows, so they identify nobody
+$script:BuiltInNames = @('', '-', 'unknown', 'unknown-host', 'user', 'localhost', 'defender', 'system', 'sistema', 'local service', 'network service',
+    'anonymous logon', 'administrator', 'administrador', 'guest', 'convidado',
+    'domain admins', 'enterprise admins', 'schema admins', 'administrators', 'backup operators', 'remote desktop users')
+
+function Get-WETAccountName {
+    # The account alone, from user, DOMAIN\user, user@domain or CN=user,OU=...
+    param([string]$Text)
+    $dn = [regex]::Match($Text, '(?i)^cn=((?:\\.|[^,\\])+)')
+    if ($dn.Success) { return ($dn.Groups[1].Value -replace '\\(.)', '$1').Trim() }
+    return $Text.Split('\')[-1].Split('@')[0].Trim()
+}
+
+function Get-WETHostName {
+    # The machine alone, from host, host.domain, \\host or service/host:port. An IP address gives nothing.
+    param([string]$Text)
+    $name = $Text
+    if ($name.Contains('/')) { $name = $name.Split('/')[1] }
+    $name = $name.Trim('\', ' ')
+    $ip = $null
+    if ($name -match '[.:]' -and [System.Net.IPAddress]::TryParse($name.Trim('[', ']'), [ref]$ip)) { return '' }
+    return $name.Split(':')[0].Split('.')[0]
+}
+
 function Protect-WETValue {
+    # Label for one name. The key is random and dies with the report: a plain hash of a name could be
+    # undone by hashing a list of likely names.
     param(
         [string]$Text,
-        [bool]$Anonymize
+        [byte[]]$Key
     )
-    if (-not $Anonymize -or [string]::IsNullOrEmpty($Text)) { return $Text }
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $base = $Text.TrimEnd('$').ToLowerInvariant()
+    if ($null -eq $Key -or $script:BuiltInNames -contains $base) { return $Text }
+    $hmac = New-Object System.Security.Cryptography.HMACSHA256 -ArgumentList (, $Key)
     try {
-        $hash = $sha.ComputeHash($bytes)
-        $hex = ([System.BitConverter]::ToString($hash)).Replace('-', '').Substring(0, 8).ToLowerInvariant()
-        return ('ANON-' + $hex)
+        $hash = $hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($base))
+        $hex = ([System.BitConverter]::ToString($hash)).Replace('-', '').Substring(0, 16).ToLowerInvariant()
+        $tail = if ($Text.EndsWith('$')) { '$' } else { '' }
+        return ('ANON-' + $hex + $tail)
     }
     finally {
-        $sha.Dispose()
+        $hmac.Dispose()
     }
+}
+
+function Get-WETNamePattern {
+    # One expression that finds every account and machine of these events inside a text
+    param($Events)
+    $found = @{}
+    foreach ($ev in $Events) {
+        $found[(Get-WETHostName -Text $ev.Computer)] = $true
+        foreach ($f in $script:AccountFields) { $found[(Get-WETAccountName -Text ([string](Get-WETField -Object $ev.Data -Name $f)))] = $true }
+        foreach ($f in $script:HostFields) { $found[(Get-WETHostName -Text ([string](Get-WETField -Object $ev.Data -Name $f)))] = $true }
+        if ($ev.EventId -eq 1149) { $found[(Get-WETAccountName -Text ([string](Get-WETField -Object $ev.Data -Name 'Param1')))] = $true }
+        if ($ev.EventId -eq 4769) {
+            $spn = [string](Get-WETField -Object $ev.Data -Name 'ServiceName')
+            $svcName = if ($spn.Contains('/')) { Get-WETHostName -Text $spn } else { Get-WETAccountName -Text $spn }
+            $found[$svcName] = $true
+        }
+    }
+    $list = @($found.Keys | ForEach-Object { ([string]$_).TrimEnd('$').ToLowerInvariant() } |
+            Where-Object { $_.Length -gt 1 -and $script:BuiltInNames -notcontains $_ } | Sort-Object -Unique | Sort-Object -Property Length -Descending)
+    if ($list.Count -eq 0) { return $null }
+    # Inside a CN=... a name can carry a backslash before a comma or another sign
+    $options = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
+    return (New-Object System.Text.RegularExpressions.Regex -ArgumentList ('(?<![\w-])(?:' + (($list | ForEach-Object { [regex]::Escape($_) -replace '\\?([,+"<>;=#])', '\\?\$1' }) -join '|') + ')(?![\w-])'), $options)
+}
+
+function Protect-WETText {
+    # Replaces every name that the pattern finds in a text
+    param(
+        [string]$Text,
+        [byte[]]$Key,
+        $Pattern
+    )
+    if ($null -eq $Pattern -or -not $Text) { return $Text }
+    $out = New-Object System.Text.StringBuilder
+    $at = 0
+    foreach ($m in $Pattern.Matches($Text)) {
+        [void]$out.Append($Text.Substring($at, $m.Index - $at)).Append((Protect-WETValue -Text $m.Value.Replace('\', '') -Key $Key))
+        $at = $m.Index + $m.Length
+    }
+    return $out.Append($Text.Substring($at)).ToString()
 }
 
 function Get-WinEventTriageRule {
@@ -346,12 +416,29 @@ function Invoke-WinEventTriage {
     }
     $sortedEvents = @($events | Sort-Object -Property ParsedTime)
 
+    $anonKey = $null
+    $namePattern = $null
+    if ($Anonymize) {
+        if ($SnapshotPath -or $EvtxPath) { $sourceLabel = '1 file(s)' }
+        $namePattern = Get-WETNamePattern -Events $sortedEvents
+        $anonKey = New-Object byte[] 32
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($anonKey) } finally { $rng.Dispose() }
+    }
+
     $findings = New-Object System.Collections.Generic.List[object]
     $ruleById = @{}
     foreach ($r in $script:RuleCatalog) { $ruleById[$r.RuleId] = $r }
 
+    # Hide the names before cutting, or half a name could stay at the end
+    $cut = {
+        param([string]$Text, [int]$Size)
+        $clean = Protect-WETText -Text $Text -Key $anonKey -Pattern $namePattern
+        $clean.Substring(0, [Math]::Min($Size, $clean.Length))
+    }
+
     $addFinding = {
-        param([string]$RuleId, [string]$Ts, [string]$HostName, [string]$Account, [string]$SourceIp, [string]$Evidence)
+        param([string]$RuleId, [string]$Ts, [string]$HostName, [string[]]$Account, [string]$SourceIp, [string]$Evidence)
         $meta = $ruleById[$RuleId]
         $copy = Get-WETField -Object $locale.rules -Name $RuleId -Default $null
         $title = $RuleId
@@ -360,8 +447,14 @@ function Invoke-WinEventTriage {
             $title = [string](Get-WETField -Object $copy -Name 'title' -Default $RuleId)
             $remed = [string](Get-WETField -Object $copy -Name 'remediation' -Default '')
         }
-        $dispHost = Protect-WETValue -Text $HostName -Anonymize ([bool]$Anonymize)
-        $dispAcct = Protect-WETValue -Text $Account -Anonymize ([bool]$Anonymize)
+        $dispHost = $HostName
+        $dispAcct = $Account -join ','
+        if ($null -ne $anonKey) {
+            $short = Get-WETHostName -Text $HostName
+            if ($short) { $dispHost = Protect-WETValue -Text $short -Key $anonKey }
+            $dispAcct = @($Account | ForEach-Object { Protect-WETValue -Text (Get-WETAccountName -Text $_) -Key $anonKey }) -join ','
+            $Evidence = Protect-WETText -Text $Evidence -Key $anonKey -Pattern $namePattern
+        }
         $findings.Add([pscustomobject]@{
             RuleId        = $RuleId
             Severity      = $meta.Severity
@@ -396,7 +489,7 @@ function Invoke-WinEventTriage {
             $lastTime = $group[$group.Count - 1].ParsedTime
             if (($lastTime - $firstTime).TotalMinutes -le 15) {
                 $targets = @($group | ForEach-Object { [string](Get-WETField -Object $_.Data -Name 'TargetUserName' -Default 'unknown') } | Select-Object -Unique)
-                & $addFinding 'WET001' $group[$group.Count - 1].TimeCreated $group[0].Computer ($targets -join ',') $ipKey ("{0} failed logons (4625) from {1} within 15m targeting: {2}" -f $group.Count, $ipKey, ($targets -join ', '))
+                & $addFinding 'WET001' $group[$group.Count - 1].TimeCreated $group[0].Computer $targets $ipKey ("{0} failed logons (4625) from {1} within 15m targeting: {2}" -f $group.Count, $ipKey, ($targets -join ', '))
             }
         }
     }
@@ -434,7 +527,7 @@ function Invoke-WinEventTriage {
     $lockoutEvents = @($sortedEvents | Where-Object { $_.EventId -eq 4740 })
     if ($lockoutEvents.Count -ge 3) {
         $lockedNames = @($lockoutEvents | ForEach-Object { [string](Get-WETField -Object $_.Data -Name 'TargetUserName' -Default 'user') } | Select-Object -Unique)
-        & $addFinding 'WET004' $lockoutEvents[$lockoutEvents.Count - 1].TimeCreated $lockoutEvents[0].Computer ($lockedNames -join ',') '-' ("{0} account lockouts (4740) detected: {1}" -f $lockoutEvents.Count, ($lockedNames -join ', '))
+        & $addFinding 'WET004' $lockoutEvents[$lockoutEvents.Count - 1].TimeCreated $lockoutEvents[0].Computer $lockedNames '-' ("{0} account lockouts (4740) detected: {1}" -f $lockoutEvents.Count, ($lockedNames -join ', '))
     }
 
     $providers = @{
@@ -475,7 +568,7 @@ function Invoke-WinEventTriage {
             if (-not $key) { $key = [string](Get-WETField -Object $ev.Data -Name 'ObjectName' -Default '') }
             $details = [string](Get-WETField -Object $ev.Data -Name 'Details' -Default '')
             if ($key -match $runKeyRx) {
-                & $addFinding 'WET020' $ev.TimeCreated $ev.Computer $who '-' ("Autostart registry value set: {0} = {1}" -f $key, $details.Substring(0, [Math]::Min(100, $details.Length)))
+                & $addFinding 'WET020' $ev.TimeCreated $ev.Computer $who '-' ("Autostart registry value set: {0} = {1}" -f $key, (& $cut $details 100))
             }
         }
         if ($sysmon -and $eid -eq 11) {
@@ -486,17 +579,17 @@ function Invoke-WinEventTriage {
         }
         if ((@(1116, 1117) -contains $eid) -and (& $fromSrc 'defender')) {
             $threat = [string](Get-WETField -Object $ev.Data -Name 'Threat Name' -Default '')
-            if (-not $threat) { $threat = $msg.Substring(0, [Math]::Min(80, $msg.Length)) }
+            if (-not $threat) { $threat = & $cut $msg 80 }
             $tpath = [string](Get-WETField -Object $ev.Data -Name 'Path' -Default '')
             $action = if ($eid -eq 1117) { 'blocked/removed' } else { 'detected' }
-            & $addFinding 'WET022' $ev.TimeCreated $ev.Computer '-' '-' (("Defender {0} '{1}' {2}" -f $action, $threat, $tpath.Substring(0, [Math]::Min(100, $tpath.Length))).Trim())
+            & $addFinding 'WET022' $ev.TimeCreated $ev.Computer '-' '-' (("Defender {0} '{1}' {2}" -f $action, $threat, (& $cut $tpath 100)).Trim())
         }
         if ((@(7040, 7036) -contains $eid) -and (& $fromSrc 'scm')) {
             $svc = [string](Get-WETField -Object $ev.Data -Name 'param1' -Default '')
             if (-not $svc) { $svc = $msg }
             $state = ('{0} {1} {2}' -f (Get-WETField -Object $ev.Data -Name 'param2' -Default ''), (Get-WETField -Object $ev.Data -Name 'param3' -Default ''), $msg)
             if ($svc -match $secSvcRx -and $state -match $disabledRx) {
-                & $addFinding 'WET023' $ev.TimeCreated $ev.Computer '-' '-' ("Security service '{0}' changed to: {1}" -f $svc.Substring(0, [Math]::Min(60, $svc.Length)), $state.Trim().Substring(0, [Math]::Min(80, $state.Trim().Length)))
+                & $addFinding 'WET023' $ev.TimeCreated $ev.Computer '-' '-' ("Security service '{0}' changed to: {1}" -f (& $cut $svc 60), (& $cut $state.Trim() 80))
             }
         }
         if (($eid -eq 1149 -and (& $fromSrc 'rdp')) -or $eid -eq 4778) {
@@ -531,7 +624,7 @@ function Invoke-WinEventTriage {
             $objName = [string](Get-WETField -Object $ev.Data -Name 'ObjectName' -Default '')
             if ($objName -match 'lsass\.exe' -or $combinedCmd -match $sigPatterns.lsass_ntds_regex) {
                 $subj = [string](Get-WETField -Object $ev.Data -Name 'SubjectUserName' -Default 'unknown')
-                & $addFinding 'WET005' $ev.TimeCreated $ev.Computer $subj '-' ("LSASS/NTDS credential access pattern: {0}" -f ($combinedCmd.Substring(0, [Math]::Min(110, $combinedCmd.Length))))
+                & $addFinding 'WET005' $ev.TimeCreated $ev.Computer $subj '-' ("LSASS/NTDS credential access pattern: {0}" -f (& $cut $combinedCmd 110))
             }
         }
 
@@ -577,7 +670,7 @@ function Invoke-WinEventTriage {
         # WET011: Shadow copy wipe / recovery sabotage
         if ($eid -in @(4688, 4104) -and $combinedCmd -match $sigPatterns.shadow_wipe_regex) {
             $subj = [string](Get-WETField -Object $ev.Data -Name 'SubjectUserName' -Default 'unknown')
-            & $addFinding 'WET011' $ev.TimeCreated $ev.Computer $subj '-' ("Shadow copy/recovery sabotage command: {0}" -f ($combinedCmd.Substring(0, [Math]::Min(110, $combinedCmd.Length))))
+            & $addFinding 'WET011' $ev.TimeCreated $ev.Computer $subj '-' ("Shadow copy/recovery sabotage command: {0}" -f (& $cut $combinedCmd 110))
         }
 
         # WET012: Defender disabled/tampered/alert
@@ -594,7 +687,7 @@ function Invoke-WinEventTriage {
         # WET014: Obfuscated/download-cradle PowerShell
         if ($eid -in @(4104, 4688) -and $combinedCmd -match $sigPatterns.powershell_suspicious_regex) {
             $subj = [string](Get-WETField -Object $ev.Data -Name 'SubjectUserName' -Default 'unknown')
-            & $addFinding 'WET014' $ev.TimeCreated $ev.Computer $subj '-' ("Suspicious PowerShell execution: {0}" -f ($combinedCmd.Substring(0, [Math]::Min(110, $combinedCmd.Length))))
+            & $addFinding 'WET014' $ev.TimeCreated $ev.Computer $subj '-' ("Suspicious PowerShell execution: {0}" -f (& $cut $combinedCmd 110))
         }
 
         # WET015: External RDP (Type 10) or explicit credentials (4648)
@@ -618,7 +711,7 @@ function Invoke-WinEventTriage {
         # WET016: LOLBin abuse
         if ($eid -eq 4688 -and $combinedCmd -match $sigPatterns.lolbin_regex) {
             $subj = [string](Get-WETField -Object $ev.Data -Name 'SubjectUserName' -Default 'unknown')
-            & $addFinding 'WET016' $ev.TimeCreated $ev.Computer $subj '-' ("LOLBin remote/lateral abuse: {0}" -f ($combinedCmd.Substring(0, [Math]::Min(110, $combinedCmd.Length))))
+            & $addFinding 'WET016' $ev.TimeCreated $ev.Computer $subj '-' ("LOLBin remote/lateral abuse: {0}" -f (& $cut $combinedCmd 110))
         }
 
         # WET017: Off-hours privileged logon (4672)

@@ -2,6 +2,8 @@
 
 ## v1.1.1 (2026-12-29)
 
+- `--anonymize` / `-Anonymize` use a random key for each report. Before, the label was a short plain hash, and someone with a list of likely names could find out who was behind it. Labels no longer match between reports.
+- `--anonymize` / `-Anonymize` also hide the names inside the evidence text and the name of the input file. Before, a hidden account could still be read in the evidence. In a list of accounts, each one now has its own label.
 - The Python command refuses an XML file with a DOCTYPE, with a clear message. Event Viewer never writes one, and it is the door for entity attacks.
 - Python code is checked by ruff and bandit on every change, and the automatic checks use fixed versions of the GitHub actions.
 - Security policy with a private contact and an answer time, and a test rule for every change.

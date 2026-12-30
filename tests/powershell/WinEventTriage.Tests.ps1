@@ -84,7 +84,22 @@ Describe 'WinEventTriage Module' {
         $ids = @($rep.Findings | ForEach-Object { $_.RuleId } | Select-Object -Unique)
         $ids | Should -Contain 'WET003'
         $ids | Should -Contain 'WET010'
-        $rep.Findings[0].Computer | Should -Match '^ANON-'
+        $rep.Findings[0].Computer | Should -Match '^ANON-[0-9a-f]{16}$'
+        $other = Invoke-WinEventTriage -SnapshotPath (Join-Path $script:SamplesDir 'sample-eventviewer.xml') -Anonymize
+        $other.Findings[0].Computer | Should -Not -Be $rep.Findings[0].Computer
+        foreach ($sample in @('ransomware-intrusion', 'insider-lateral-movement')) {
+            $path = Join-Path $script:SamplesDir "$sample.json"
+            $dir = Join-Path $TestDrive $sample
+            $hidden = Invoke-WinEventTriage -SnapshotPath $path -OutputDir $dir -Anonymize
+            $plain = Invoke-WinEventTriage -SnapshotPath $path
+            (@($hidden.Findings | ForEach-Object { $_.RuleId }) -join ',') | Should -Be (@($plain.Findings | ForEach-Object { $_.RuleId }) -join ',')
+            ($plain | ConvertTo-Json -Depth 6) | Should -Match 'dc01|srv-|adm-tier1|svc-audit-temp'
+            foreach ($file in @(Get-ChildItem -Path $dir -File)) {
+                $text = [System.IO.File]::ReadAllText($file.FullName)
+                $text | Should -Not -Match 'adm-tier1|ops-sec01|svc-audit-temp|svc-backup|fin-analyst|srv-app01|srv-file02|srv-sql01|dc01' -Because $file.Name
+                $text | Should -Not -Match $sample -Because $file.Name
+            }
+        }
         Test-Path (Join-Path $outDir 'triage-report.html') | Should -BeTrue
         Test-Path (Join-Path $outDir 'triage-report.csv') | Should -BeTrue
         Test-Path (Join-Path $outDir 'triage-report.json') | Should -BeTrue

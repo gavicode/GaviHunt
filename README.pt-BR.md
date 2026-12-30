@@ -46,7 +46,7 @@ Quando há suspeita de incidente em Windows ou Active Directory, você precisa d
 - Administrador novo (`4728`/`4732`), serviço suspeito (`7045`), tarefa agendada (`4698`), chave Run (Sysmon `13`)?
 - PowerShell ofuscado (`4104`), LOLBins, shadow copies apagadas, Defender ou log de eventos desligados, nota de resgate criada?
 
-Tudo é **somente leitura**. Nomes de máquinas e contas podem virar hashes SHA-256 (`--anonymize` / `-Anonymize`) antes de você compartilhar o relatório.
+Tudo é **somente leitura**. Nomes de máquinas e contas podem virar códigos aleatórios (`--anonymize` / `-Anonymize`) antes de você compartilhar o relatório. O mesmo nome tem o mesmo código dentro de um relatório, e outro no seguinte. Domínios, IPs, códigos de segurança (SID), caminhos, comandos e contas que todo Windows tem continuam visíveis: leia o relatório uma vez antes de enviar.
 
 ## Como usar
 

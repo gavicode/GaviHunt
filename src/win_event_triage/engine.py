@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import ipaddress
 import re
+import secrets
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -99,11 +101,67 @@ def _is_private_or_local_ip(ip_text: str) -> bool:
         return True
 
 
-def _protect(value: str, anonymize: bool) -> str:
-    if not anonymize or not value:
-        return value
-    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
-    return f"ANON-{digest}"
+# Fields that carry an account or a machine. Domains, IP addresses, paths and commands stay readable.
+_ACCOUNT_FIELDS = (
+    "TargetUserName", "SubjectUserName", "SamAccountName", "UserPrincipalName", "DisplayName", "User", "AccountName",
+    "MemberName", "Detection User", "SourceUser", "TargetUser", "ParentUser",
+)  # fmt: skip
+_HOST_FIELDS = ("WorkstationName", "Workstation", "TargetServerName", "ClientName", "SourceHostname", "DestinationHostname")
+# Names that exist on every Windows, so they identify nobody
+_BUILT_IN = PRIVILEGED_GROUPS | {
+    "", "-", "unknown", "unknown-host", "user", "localhost", "defender", "system", "sistema", "local service", "network service",
+    "anonymous logon", "administrator", "administrador", "guest", "convidado",
+}  # fmt: skip
+
+
+def _account_name(value: str) -> str:
+    """The account alone, from user, DOMAIN\\user, user@domain or CN=user,OU=..."""
+    dn = re.match(r"(?i)cn=((?:\\.|[^,\\])+)", value)
+    if dn:
+        return re.sub(r"\\(.)", r"\1", dn.group(1)).strip()
+    return value.rsplit("\\", 1)[-1].split("@")[0].strip()
+
+
+def _host_name(value: str) -> str:
+    """The machine alone, from host, host.domain, \\\\host or service/host:port. An IP address gives nothing."""
+    host = (value.split("/")[1] if "/" in value else value).strip("\\ ")
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return ""
+    except ValueError:
+        return host.split(":")[0].split(".")[0]
+
+
+class _Names:
+    """Replaces the names of accounts and machines by labels. The key is random and dies with the report:
+    a plain hash of a name could be undone by hashing a list of likely names."""
+
+    def __init__(self, events: list[NormalizedEvent]) -> None:
+        self._key = secrets.token_bytes(32)
+        found = set()
+        for ev in events:
+            found.add(_host_name(ev.computer or ""))
+            found.update(_account_name(_dget(ev, k)) for k in _ACCOUNT_FIELDS)
+            found.update(_host_name(_dget(ev, k)) for k in _HOST_FIELDS)
+            if ev.event_id == 1149:
+                found.add(_account_name(_dget(ev, "Param1")))
+            if ev.event_id == 4769:
+                spn = _dget(ev, "ServiceName")
+                found.add(_host_name(spn) if "/" in spn else _account_name(spn))
+        names = sorted({n.rstrip("$").lower() for n in found} - _BUILT_IN, key=len, reverse=True)
+        names = [n for n in names if len(n) > 1]
+        # Inside a CN=... a name can carry a backslash before a comma or another sign
+        found_rx = "|".join("".join((r"\\?" if c in ',+"<>;=#' else "") + re.escape(c) for c in n) for n in names)
+        self._rx = re.compile(rf"(?<![\w-])(?:{found_rx})(?![\w-])", re.I) if names else None
+
+    def label(self, name: str) -> str:
+        base = name.rstrip("$").lower()
+        if base in _BUILT_IN:
+            return name
+        return f"ANON-{hmac.new(self._key, base.encode('utf-8'), hashlib.sha256).hexdigest()[:16]}{'$' if name.endswith('$') else ''}"
+
+    def hide(self, text: str) -> str:
+        return self._rx.sub(lambda m: self.label(m.group().replace("\\", "")), text) if self._rx else text
 
 
 def _dget(ev: NormalizedEvent, key: str, default: str = "") -> str:
@@ -122,8 +180,17 @@ def analyze_events(
     """Analyze normalized Windows events across all MITRE-mapped triage rules."""
     ordered = sorted(events, key=lambda e: _parse_ts(e.time_created))
     findings: list[Finding] = []
+    names = _Names(ordered) if anonymize else None
 
-    def add(rule_id: str, ts: str, host: str, account: str, src_ip: str, evidence: str) -> None:
+    def cut(text: str, size: int) -> str:
+        """Hide the names before cutting, or half a name could stay at the end."""
+        return (names.hide(text) if names else text)[:size]
+
+    def add(rule_id: str, ts: str, host: str, account: str | list[str], src_ip: str, evidence: str) -> None:
+        accounts = [account] if isinstance(account, str) else account
+        if names:
+            host, evidence = names.label(_host_name(host)) or host, names.hide(evidence)
+            accounts = [names.label(_account_name(a)) for a in accounts]
         meta = RULES[rule_id]
         findings.append(
             Finding(
@@ -132,8 +199,8 @@ def analyze_events(
                 tactic=meta.tactic,
                 technique=meta.technique,
                 timestamp=ts,
-                computer=_protect(host, anonymize),
-                account=_protect(account, anonymize),
+                computer=host,
+                account=",".join(accounts),
                 source_ip=src_ip,
                 evidence=evidence,
             )
@@ -155,7 +222,7 @@ def analyze_events(
                     "WET001",
                     grp[-1].time_created,
                     grp[0].computer,
-                    ",".join(targets),
+                    targets,
                     ip,
                     f"{len(grp)} failed logons (4625) from {ip} within 15m targeting: {', '.join(targets)}",
                 )
@@ -166,11 +233,7 @@ def analyze_events(
             ok_user = _dget(ev, "TargetUserName", "")
             ok_ts = _parse_ts(ev.time_created)
             if ok_ip != "-" and ok_ip in failed_by_ip:
-                prior = [
-                    f
-                    for f in failed_by_ip[ok_ip]
-                    if 0.0 <= (ok_ts - _parse_ts(f.time_created)).total_seconds() / 60.0 <= 15.0
-                ]
+                prior = [f for f in failed_by_ip[ok_ip] if 0.0 <= (ok_ts - _parse_ts(f.time_created)).total_seconds() / 60.0 <= 15.0]
                 if len(prior) >= min(3, brute_force_threshold):
                     add(
                         "WET002",
@@ -208,7 +271,7 @@ def analyze_events(
             "WET004",
             lockouts[-1].time_created,
             lockouts[0].computer,
-            ",".join(locked),
+            locked,
             "-",
             f"{len(lockouts)} account lockouts (4740) detected: {', '.join(locked)}",
         )
@@ -238,7 +301,7 @@ def analyze_events(
             key = _dget(ev, "TargetObject", "") or _dget(ev, "ObjectName", "")
             details = _dget(ev, "Details", "") or _dget(ev, "NewValue", "")
             if RUN_KEY_RX.search(key):
-                add("WET020", ev.time_created, ev.computer, user, "-", f"Autostart registry value set: {key} = {details[:100]}")
+                add("WET020", ev.time_created, ev.computer, user, "-", f"Autostart registry value set: {key} = {cut(details, 100)}")
 
         if sysmon and eid == 11:
             fname = _dget(ev, "TargetFilename", "")
@@ -246,16 +309,16 @@ def analyze_events(
                 add("WET021", ev.time_created, ev.computer, user, "-", f"Ransom note or encrypted file written: {fname}")
 
         if eid in (1116, 1117) and _from(ev, "defender"):
-            threat = _dget(ev, "Threat Name", "") or _dget(ev, "ThreatName", "") or ev.message[:80]
+            threat = _dget(ev, "Threat Name", "") or _dget(ev, "ThreatName", "") or cut(ev.message, 80)
             path_ = _dget(ev, "Path", "")
             action = "blocked/removed" if eid == 1117 else "detected"
-            add("WET022", ev.time_created, ev.computer, _dget(ev, "Detection User", "") or "-", "-", f"Defender {action} '{threat}' {path_[:100]}".strip())
+            add("WET022", ev.time_created, ev.computer, _dget(ev, "Detection User", "") or "-", "-", f"Defender {action} '{threat}' {cut(path_, 100)}".strip())
 
         if eid in (7040, 7036) and _from(ev, "scm"):
             svc = _dget(ev, "param1", "") or _dget(ev, "Data_0", "") or ev.message
             state = f"{_dget(ev, 'param2', '')} {_dget(ev, 'param3', '')} {_dget(ev, 'Data_1', '')} {ev.message}"
             if SECURITY_SERVICES_RX.search(svc) and DISABLED_RX.search(state):
-                add("WET023", ev.time_created, ev.computer, "-", "-", f"Security service '{svc[:60]}' changed to: {state.strip()[:80]}")
+                add("WET023", ev.time_created, ev.computer, "-", "-", f"Security service '{cut(svc, 60)}' changed to: {cut(state.strip(), 80)}")
 
         if (eid == 1149 and _from(ev, "rdp")) or eid == 4778:
             ip = _dget(ev, "Param3", "") or _dget(ev, "ClientAddress", "") or _dget(ev, "Address", "")
@@ -276,7 +339,7 @@ def analyze_events(
             obj_name = _dget(ev, "ObjectName", "")
             if "lsass.exe" in obj_name.lower() or LSASS_NTDS_RX.search(combined):
                 subj = _dget(ev, "SubjectUserName", "unknown")
-                add("WET005", ev.time_created, ev.computer, subj, "-", f"LSASS/NTDS credential access pattern: {combined[:110]}")
+                add("WET005", ev.time_created, ev.computer, subj, "-", f"LSASS/NTDS credential access pattern: {cut(combined, 110)}")
 
         if eid in (4728, 4732, 4756):
             grp = _dget(ev, "TargetUserName", "")
@@ -307,7 +370,7 @@ def analyze_events(
 
         if eid in (4688, 4104) and SHADOW_WIPE_RX.search(combined):
             subj = _dget(ev, "SubjectUserName", "unknown")
-            add("WET011", ev.time_created, ev.computer, subj, "-", f"Shadow copy/recovery sabotage command: {combined[:110]}")
+            add("WET011", ev.time_created, ev.computer, subj, "-", f"Shadow copy/recovery sabotage command: {cut(combined, 110)}")
 
         if eid in (5001, 5007, 5010, 5012) and _from(ev, "defender"):
             add("WET012", ev.time_created, ev.computer, "Defender", "-", f"Microsoft Defender telemetry EventID {eid}: {ev.message}")
@@ -318,7 +381,7 @@ def analyze_events(
 
         if eid in (4104, 4688) and PS_SUSP_RX.search(combined):
             subj = _dget(ev, "SubjectUserName", "unknown")
-            add("WET014", ev.time_created, ev.computer, subj, "-", f"Suspicious PowerShell execution: {combined[:110]}")
+            add("WET014", ev.time_created, ev.computer, subj, "-", f"Suspicious PowerShell execution: {cut(combined, 110)}")
 
         if eid == 4624:
             ltype = _dget(ev, "LogonType", "")
@@ -336,7 +399,7 @@ def analyze_events(
 
         if eid == 4688 and LOLBIN_RX.search(combined):
             subj = _dget(ev, "SubjectUserName", "unknown")
-            add("WET016", ev.time_created, ev.computer, subj, "-", f"LOLBin remote/lateral abuse: {combined[:110]}")
+            add("WET016", ev.time_created, ev.computer, subj, "-", f"LOLBin remote/lateral abuse: {cut(combined, 110)}")
 
         if eid == 4672:
             acct = _dget(ev, "SubjectUserName", "")

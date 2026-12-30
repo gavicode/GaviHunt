@@ -32,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     tr_p.add_argument("--bh-start", type=int, default=7, help="Business hours start UTC (0-23).")
     tr_p.add_argument("--bh-end", type=int, default=20, help="Business hours end UTC (0-23).")
     tr_p.add_argument("--brute-threshold", type=int, default=5, help="Failed 4625 threshold within 15m.")
-    tr_p.add_argument("--anonymize", action="store_true", help="Hash computer and account names using SHA-256.")
+    tr_p.add_argument("--anonymize", action="store_true", help="Replace computer and account names by random labels, the same only inside this report.")
     tr_p.add_argument("--no-color", action="store_true")
 
     rules_p = sub.add_parser("rules", help="List all MITRE ATT&CK detection rules.")
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     report = analyze_events(
         events,
-        source_label=", ".join(f.name for f in files[:5]) + (f" (+{len(files) - 5})" if len(files) > 5 else ""),
+        source_label=f"{len(files)} file(s)" if args.anonymize else ", ".join(f.name for f in files[:5]) + (f" (+{len(files) - 5})" if len(files) > 5 else ""),
         business_hours_start=args.bh_start,
         business_hours_end=args.bh_end,
         brute_force_threshold=args.brute_threshold,

@@ -46,7 +46,7 @@ During a suspected incident on Windows or Active Directory you need quick answer
 - New admins (`4728`/`4732`), suspicious services (`7045`), tasks (`4698`), Run keys (Sysmon `13`)?
 - Obfuscated PowerShell (`4104`), LOLBins, shadow copies deleted, Defender or the event log turned off, a ransom note written?
 
-Everything is **read-only**. Hostnames and accounts can be replaced by SHA-256 hashes (`--anonymize` / `-Anonymize`) before you share a report.
+Everything is **read-only**. Hostnames and accounts can be replaced by random labels (`--anonymize` / `-Anonymize`) before you share a report. The same name gets the same label inside one report, and a different one in the next. Domains, IP addresses, security IDs (SID), paths, commands and the names of built-in accounts stay as they are, so read the report once before you send it.
 
 ## Use it
 
