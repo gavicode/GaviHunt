@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405 - see _NoDoctype
 from pathlib import Path
 from typing import Any
 
 from .evtx import read_evtx
 from .models import NormalizedEvent
-
 
 SUPPORTED_SUFFIXES = (".evtx", ".json", ".xml")
 
@@ -94,10 +93,17 @@ def parse_json_snapshot(raw: str) -> list[NormalizedEvent]:
     return result
 
 
+class _NoDoctype(ET.TreeBuilder):
+    """Stops at a DOCTYPE, before any ENTITY is read: Event Viewer never writes one."""
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise ValueError("XML with DOCTYPE is refused")
+
+
 def parse_eventviewer_xml(raw: str) -> list[NormalizedEvent]:
     """Parse native Windows Event Viewer XML (<Events><Event>...</Event></Events>)."""
     try:
-        root = ET.fromstring(raw)
+        root = ET.fromstring(raw, parser=ET.XMLParser(target=_NoDoctype()))  # nosec B314 - no DOCTYPE, no entities
     except ET.ParseError as exc:
         # ParseError is not a ValueError; re-raise as one so callers report a bad input file
         # (exit code 2) instead of a traceback that looks like "findings" (exit code 1).

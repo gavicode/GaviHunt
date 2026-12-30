@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import struct
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator
+from typing import Any, BinaryIO
 
 FILE_MAGIC = b"ElfFile\x00"
 CHUNK_MAGIC = b"ElfChnk\x00"
@@ -31,18 +32,18 @@ class Node:
 
     name: str
     attrs: dict[str, Any] = field(default_factory=dict)
-    children: list["Node | Any"] = field(default_factory=list)
+    children: list[Node | Any] = field(default_factory=list)
 
     def text(self) -> str:
         return "".join(_as_text(c) for c in self.children if not isinstance(c, Node))
 
-    def find(self, name: str) -> "Node | None":
+    def find(self, name: str) -> Node | None:
         for c in self.children:
             if isinstance(c, Node) and c.name == name:
                 return c
         return None
 
-    def iter_nodes(self) -> Iterator["Node"]:
+    def iter_nodes(self) -> Iterator[Node]:
         for c in self.children:
             if isinstance(c, Node):
                 yield c
@@ -86,7 +87,7 @@ def _sid(b: bytes) -> str:
     rev, count = b[0], b[1]
     auth = int.from_bytes(b[2:8], "big")
     subs = struct.unpack_from(f"<{count}I", b, 8) if len(b) >= 8 + 4 * count else ()
-    return "S-{}-{}".format(rev, auth) + "".join(f"-{s}" for s in subs)
+    return f"S-{rev}-{auth}" + "".join(f"-{s}" for s in subs)
 
 
 class _Chunk:

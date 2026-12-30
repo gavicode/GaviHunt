@@ -96,7 +96,7 @@ class TriageReport:
     source: str
     events_analyzed: int
     findings: list[Finding]
-    version: str = "1.0.0"
+    version: str = "1.1.1"
 
     def sorted_findings(self) -> list[Finding]:
         return sorted(self.findings, key=lambda f: f.sort_key())

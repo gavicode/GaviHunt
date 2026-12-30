@@ -8,8 +8,8 @@ from pathlib import Path
 
 from . import __version__
 from .engine import analyze_events
-from .i18n import t_rule
 from .evtx import EvtxError
+from .i18n import t_rule
 from .parsers import collect_inputs, parse_events_file, parse_many
 from .reporters import render_report
 from .rules import list_rules

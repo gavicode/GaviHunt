@@ -228,7 +228,8 @@ def write_evtx(events: list[dict], out: Path) -> None:
             chunks.append(cw.finish(first, rid - 1))
             cw = ChunkWriter()
             first = rid
-            assert cw.add_record(rid, ev), "event too large for one chunk"
+            if not cw.add_record(rid, ev):
+                raise ValueError("event too large for one chunk")
         rid += 1
     chunks.append(cw.finish(first, rid - 1))
     header = bytearray(0x1000)

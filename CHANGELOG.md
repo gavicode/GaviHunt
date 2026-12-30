@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.1 (2026-12-29)
+
+- The Python command refuses an XML file with a DOCTYPE, with a clear message. Event Viewer never writes one, and it is the door for entity attacks.
+- Python code is checked by ruff and bandit on every change, and the automatic checks use fixed versions of the GitHub actions.
+- Security policy with a private contact and an answer time, and a test rule for every change.
+
 ## v1.1.0 (2026-11-26)
 
 - **Reads `.evtx` files directly, with no dependencies, in Python and in the browser.** The new readers decode chunks, records and BinXML templates; checked against `Get-WinEvent` on 83,950 real events (System, Application and PowerShell logs) with 100% identical fields. Drag `.evtx` files into the web page: they are read inside the tab and never uploaded.

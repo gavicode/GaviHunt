@@ -30,6 +30,16 @@ class TestParsers(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "malformed XML"):
                 parse_events_file(broken)
 
+    def test_xml_with_doctype_is_refused_before_any_entity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bomb = Path(tmp) / "bomb.xml"
+            bomb.write_text(
+                '<!DOCTYPE Events [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]><Events><Event>&b;</Event></Events>',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "DOCTYPE is refused"):
+                parse_events_file(bomb)
+
     def test_cli_malformed_xml_exits_2_not_1(self):
         with tempfile.TemporaryDirectory() as tmp:
             broken = Path(tmp) / "quebrado.xml"

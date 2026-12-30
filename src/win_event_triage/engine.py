@@ -7,7 +7,6 @@ import ipaddress
 import re
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any
 
 from .models import Finding, NormalizedEvent, TriageReport
 from .rules import RULES

@@ -659,7 +659,7 @@ function Invoke-WinEventTriage {
 
     $report = [pscustomobject]@{
         Tool           = 'win-event-triage'
-        Version        = '1.0.0'
+        Version        = '1.1.1'
         Language       = $Language
         Source         = $sourceLabel
         EventsAnalyzed = $sortedEvents.Count
